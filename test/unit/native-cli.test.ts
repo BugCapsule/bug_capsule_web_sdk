@@ -5,12 +5,25 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-ignore Native executable launcher is intentionally plain Node.js.
-import { assetName, ensureBinary } from '../../packages/cli/bin/native-cli.js';
+import { CLI_VERSION, assetName, ensureBinary } from '../../packages/cli/bin/native-cli.js';
 
 test('standalone CLI platform mapping rejects unsupported targets', () => {
   assert.equal(assetName('win32', 'x64'), 'bugcapsule-win32-x64.exe');
   assert.equal(assetName('darwin', 'arm64'), 'bugcapsule-darwin-arm64');
   assert.throws(() => assetName('linux', 'ia32'), /Unsupported platform/);
+});
+test('standalone CLI engine is pinned to the v0.4.2 release with checksum-first downloads', async () => {
+  assert.equal(CLI_VERSION, '0.4.2');
+  const cacheRoot = await mkdtemp(join(tmpdir(), 'bugcapsule-cli-test-'));
+  const data = Buffer.from('test executable');
+  const checksum = createHash('sha256').update(data).digest('hex');
+  const urls: string[] = [];
+  const fetcher = async (url: string) => { urls.push(url); return new Response(url.endsWith('.sha256') ? `${checksum}  binary\n` : data); };
+  try {
+    await ensureBinary({ cacheRoot, fetcher, platform: 'linux', arch: 'x64' });
+    const release = 'https://github.com/BugCapsule/bug_capsule_flutter_sdk/releases/download/v0.4.2';
+    assert.deepEqual(urls, [`${release}/bugcapsule-linux-x64.sha256`, `${release}/bugcapsule-linux-x64`]);
+  } finally { await rm(cacheRoot, { recursive: true, force: true }); }
 });
 test('verified binary is reused offline and a corrupted cache is repaired', async () => {
   const cacheRoot = await mkdtemp(join(tmpdir(), 'bugcapsule-cli-test-'));

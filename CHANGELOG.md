@@ -8,6 +8,10 @@
 
 # Changelog
 
+## @bugcapsule/cli 0.4.1 — 2026-11-30
+
+- Pin the standalone CLI engine to 0.4.2 (Flutter repository release v0.4.2). Other web packages stay at 0.4.0.
+
 ## 0.4.0 — 2026-11-19
 
 - Stable release of the Web SDK based on 0.4.0-beta.6.
