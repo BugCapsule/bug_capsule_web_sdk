@@ -58,7 +58,7 @@ bugcapsule regress ─► runs in CI from now on
 ```bash
 npm install @bugcapsule/web@0.4.0 @bugcapsule/react@0.4.0     # @bugcapsule/react only for React apps
 npm install -D @bugcapsule/web-replay@0.4.0             # only where you run `bugcapsule run` / `verify`
-npm install -D @bugcapsule/cli@0.4.0                    # only for source-map upload in CI
+npm install -D @bugcapsule/cli@0.4.1                    # only for source-map upload in CI
 ```
 
 Install `@bugcapsule/web` and `@bugcapsule/react` at the same version: the React
@@ -278,11 +278,11 @@ The standalone `bugcapsule` CLI replays capsules from every BugCapsule SDK.
 Install it with Node.js 20 or newer; Dart and Flutter are not required.
 
 ```bash
-npm install -g @bugcapsule/cli@0.4.0
+npm install -g @bugcapsule/cli@0.4.1
 bugcapsule --version
 ```
 
-Direct executables are also available from the [CLI release](https://github.com/BugCapsule/bug_capsule_flutter_sdk/releases/tag/v0.4.1).
+Direct executables are also available from the [CLI release](https://github.com/BugCapsule/bug_capsule_flutter_sdk/releases/tag/v0.4.2).
 
 Log in with a personal token from **Project settings → Keys & CLI access**.
 In CI, use a service token in `BUGCAPSULE_TOKEN` instead.
