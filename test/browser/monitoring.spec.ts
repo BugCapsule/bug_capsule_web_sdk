@@ -112,7 +112,7 @@ test('an unhandled error becomes an event linked to its capsule, with frames, de
   const withEvent = backend.envelopes.find((e) => e.body.items.some((i: any) => i.type === 'event'))!;
   expect(withEvent.headers['content-encoding']).toBe('gzip');
   expect(withEvent.headers.authorization).toBe(`Bearer ${INGEST}`);
-  expect(withEvent.body.sdk).toEqual({ name: '@bugcapsule/web', version: '0.4.0' });
+  expect(withEvent.body.sdk).toEqual({ name: '@bugcapsule/web', version: '0.5.0-rc.1' });
 });
 
 test('pageload and navigation transactions with http, resource spans, web vitals; traceparent only to same-origin targets', async ({ page }) => {
@@ -252,4 +252,20 @@ test('replay sends no envelopes and adds no trace headers', async ({ page, conte
   expect(await replayPage.evaluate(() => window.BC.BugCapsule.getTraceparent())).toBeNull();
   await replayPage.waitForTimeout(1500);
   expect(backend.envelopes.length).toBe(before);
+});
+
+test('a covered scenario still sends monitoring evidence but skips the binary', async ({page}) => {
+  let requested = '';
+  await page.route(`${BACKEND}/v1/capture-admission`, async route => {
+    if (route.request().method() === 'OPTIONS') return route.fallback();
+    requested = route.request().postDataJSON().capsuleId;
+    return route.fulfill({headers:{'access-control-allow-origin': ORIGIN},json:{action:'skip'}});
+  });
+  await loadApp(page);
+  await page.click('#go');
+  await expect.poll(()=>requested).not.toEqual('');
+  await page.evaluate(()=>window.BC.BugCapsule.flush(5000));
+  await expect.poll(()=>envelopeItems(backend,'event').length).toBe(1);
+  expect(envelopeItems(backend,'event')[0]?.capsuleId).toBe(requested);
+  expect(backend.uploads).toHaveLength(0);
 });

@@ -1,3 +1,7 @@
+## 0.5.0-rc.1 — 2026-12-18
+
+- Distinguish failure scenarios within a session. Check coverage before sending queued recordings. Older servers continue to receive uploads.
+
 # 0.4.0-beta.6 — 2026-11-03
 
 - Add Verdict v2 and positive replay evidence; deny replay network egress by default.

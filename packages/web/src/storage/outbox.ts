@@ -163,7 +163,7 @@ export class UploadOutbox {
    * tab already flushing makes this a no-op (`retryLater`, "queued").
    */
   flush(opts: {
-    upload: (bytes: Uint8Array) => Promise<UploadResult>;
+    upload: (bytes: Uint8Array, capsuleId: string) => Promise<UploadResult>;
     allowed: () => boolean;
     onlyId?: string;
   }): Promise<UploadResult | null> {
@@ -209,7 +209,7 @@ export class UploadOutbox {
   }
 
   private async flushOnce(opts: {
-    upload: (bytes: Uint8Array) => Promise<UploadResult>;
+    upload: (bytes: Uint8Array, capsuleId: string) => Promise<UploadResult>;
     allowed: () => boolean;
     onlyId?: string;
   }): Promise<UploadResult | null> {
@@ -234,7 +234,7 @@ export class UploadOutbox {
         await this.storage.remove(this.kind.store, [entry.id]).catch(() => {});
         continue;
       }
-      const result = await opts.upload(bytes);
+      const result = await opts.upload(bytes, entry.capsuleId);
       if (entry.capsuleId === opts.onlyId) mine = result;
       if (result.status === 'retryLater') {
         this.attempts.set(entry.capsuleId, (this.attempts.get(entry.capsuleId) ?? 0) + 1);

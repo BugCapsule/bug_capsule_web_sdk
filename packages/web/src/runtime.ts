@@ -207,6 +207,7 @@ export class Runtime implements BugCapsuleSession {
   private checkpointBusy = false;
   lastFailure: FailureRecord | null = null;
   private readonly capturedSignatures = new Set<string>();
+  private scenarioHint = 0;
   private readonly seenSignatures = new Set<string>();
   private capsulesWritten = 0;
   private storagePromise: Promise<SdkStorage> | null = null;
@@ -334,6 +335,12 @@ export class Runtime implements BugCapsuleSession {
     const recorder = this.recorder;
     if (!recorder) return;
     const clean = this.sanitizeEvent(type, data);
+    if (clean && ['action','route','http'].includes(type)) {
+      const hint = [type, clean.id, clean.location, clean.method, String(clean.url ?? '').split('?')[0], clean.status].join('|');
+      let hash = 0;
+      for (let i = 0; i < hint.length; i++) hash = (Math.imul(31, hash) + hint.charCodeAt(i)) | 0;
+      this.scenarioHint = hash;
+    }
     if (clean) recorder.add(this.now(), type, clean);
   }
 
@@ -494,6 +501,7 @@ export class Runtime implements BugCapsuleSession {
   private observed(t: BugCapsuleTransport): BugCapsuleTransport {
     const rt = this;
     return {
+      ...(t.admission ? { admission: t.admission.bind(t) } : {}),
       fetchConfig: () => t.fetchConfig(),
       async upload(bytes) {
         const r = await t.upload(bytes);
@@ -927,12 +935,13 @@ export class Runtime implements BugCapsuleSession {
     const { stack: _stack, ...withoutStack } = failure;
     this.record('failure', withoutStack as unknown as Record<string, unknown>);
     this.lastFailure = failure;
-    if (this.seenSignatures.has(failure.signature)) return { capsuleId: null, capture: 'duplicate' };
-    this.seenSignatures.add(failure.signature);
+    const key = failure.signature + ':' + this.scenarioHint;
+    if (this.seenSignatures.has(key)) return { capsuleId: null, capture: 'duplicate' };
+    this.seenSignatures.add(key);
     if (this.config.autoCaptureOnFailure === false) return { capsuleId: null, capture: 'disabled' };
     if (this.capsulesWritten >= (this.config.maxCapsulesPerSession ?? 3)) return { capsuleId: null, capture: 'limit' };
-    if (this.capturedSignatures.has(failure.signature)) return { capsuleId: null, capture: 'duplicate' };
-    this.capturedSignatures.add(failure.signature);
+    if (this.capturedSignatures.has(key)) return { capsuleId: null, capture: 'duplicate' };
+    this.capturedSignatures.add(key);
     const capsuleId = uuidV4();
     // Let the failure settle (follow-up events) before writing.
     setTimeout(() => {
@@ -1117,7 +1126,10 @@ export class Runtime implements BugCapsuleSession {
       await controller.ensureFresh();
       if (!this.uploadsAllowed) return onlyId ? { status: 'retryLater', message: 'waiting for remote config' } : null;
       return await outbox.flush({
-        upload: async (bytes) => {
+        upload: async (bytes, id) => {
+          const decision = await transport.admission?.(id);
+          if (decision) return decision;
+          if (!this.uploadsAllowed) return {status:'retryLater'};
           const result = await transport.upload(bytes);
           if (result.message === 'capture_disabled') void controller.refresh();
           return result;
