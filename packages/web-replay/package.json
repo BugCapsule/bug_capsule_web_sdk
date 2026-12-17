@@ -1,7 +1,7 @@
 {
   "name": "@bugcapsule/web-replay",
   "homepage": "https://bugcapsule.com",
-  "version": "0.5.0-rc.1",
+  "version": "0.5.0",
   "description": "Playwright runner that replays BugCapsule web capsules against the real app for the bugcapsule CLI.",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
@@ -31,7 +31,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@bugcapsule/web": "0.5.0-rc.1",
+    "@bugcapsule/web": "0.5.0",
     "playwright-core": "1.63.0"
   },
   "engines": {

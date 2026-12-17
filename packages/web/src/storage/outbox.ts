@@ -69,6 +69,8 @@ interface RetryState {
 export class UploadOutbox {
   readonly limits: Required<OutboxLimits>;
   private closed = false;
+  // Preserve insertion order when multiple session updates share a millisecond.
+  private envelopeSequence = 0;
   private readonly attempts = new Map<string, number>();
   private flushing: Promise<UploadResult | null> | null = null;
 
@@ -98,8 +100,9 @@ export class UploadOutbox {
   async enqueue(capsuleId: string, bytes: Uint8Array): Promise<boolean> {
     if (this.closed || bytes.length > this.limits.maxBytes) return false;
     const enqueuedAt = this.now();
+    const tie = this.kind === ENVELOPE_STORE ? String(this.envelopeSequence++).padStart(12, '0') + '_' : '';
     const record: StoredCapsule = {
-      id: `${String(enqueuedAt).padStart(15, '0')}_${capsuleId}`,
+      id: `${String(enqueuedAt).padStart(15, '0')}_${tie}${capsuleId}`,
       capsuleId,
       enqueuedAt,
       size: bytes.length,
