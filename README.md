@@ -56,8 +56,8 @@ bugcapsule regress ─► runs in CI from now on
 ## Install
 
 ```bash
-npm install @bugcapsule/web@0.4.0 @bugcapsule/react@0.4.0     # @bugcapsule/react only for React apps
-npm install -D @bugcapsule/web-replay@0.4.0             # only where you run `bugcapsule run` / `verify`
+npm install @bugcapsule/web@0.5.0 @bugcapsule/react@0.5.0     # @bugcapsule/react only for React apps
+npm install -D @bugcapsule/web-replay@0.5.0             # only where you run `bugcapsule run` / `verify`
 npm install -D @bugcapsule/cli@0.4.1                    # only for source-map upload in CI
 ```
 

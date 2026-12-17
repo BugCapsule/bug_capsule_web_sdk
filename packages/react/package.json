@@ -1,7 +1,7 @@
 {
   "name": "@bugcapsule/react",
   "homepage": "https://bugcapsule.com",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "React helpers for the BugCapsule web SDK: actions, tracked inputs, state, error boundary and a React Router integration.",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
@@ -32,7 +32,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "peerDependencies": {
-    "@bugcapsule/web": "0.4.0",
+    "@bugcapsule/web": "0.5.0",
     "react": ">=18",
     "react-router": ">=6.4"
   },
@@ -42,10 +42,10 @@
     }
   },
   "devDependencies": {
-    "@bugcapsule/web": "0.4.0",
+    "@bugcapsule/web": "0.5.0",
     "@types/react": "^19.2.0",
     "react": "19.2.9",
-    "react-router": "7.18.4"
+    "react-router": "7.18.5"
   },
   "repository": {
     "type": "git",
