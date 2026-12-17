@@ -89,6 +89,7 @@ export type ConfigFetchResult =
 /** How the SDK talks to the backend; tests substitute a fake. */
 export interface BugCapsuleTransport {
   fetchConfig(): Promise<ConfigFetchResult>;
+  admission?(capsuleId: string): Promise<UploadResult | null>;
   upload(bytes: Uint8Array): Promise<UploadResult>;
   /**
    * `POST /v1/envelope` with the envelope JSON (monitoring-v1 §1). Optional
@@ -160,6 +161,21 @@ export class BackendTransport implements BugCapsuleTransport {
     } catch (e) {
       return { ok: false, message: String(e) };
     }
+  }
+
+  async admission(capsuleId: string): Promise<UploadResult | null> {
+    try {
+      const res = await this.nativeFetch.call(globalThis, this.url('/v1/capture-admission'), {
+        method: 'POST', credentials: 'omit', signal: this.signal(5000),
+        headers: { Authorization: `Bearer ${this.backend.ingestKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ capsuleId }),
+      });
+      if (res.status !== 200) return null;
+      const { action } = JSON.parse(await res.text());
+      if (action === 'skip') return { status: 'uploaded', message: 'scenario_covered' };
+      if (action === 'retry') return { status: 'retryLater', message: 'scenario_reserved' };
+    } catch { /* Legacy endpoints still accept the original upload. */ }
+    return null;
   }
 
   async upload(bytes: Uint8Array): Promise<UploadResult> {
