@@ -1269,6 +1269,8 @@ export class Runtime implements BugCapsuleSession {
    */
   async clearLocalData(): Promise<void> {
     const storage = await this.storage();
+    this.outbox?.invalidatePendingUploads();
+    this.monitorClient?.outbox.invalidatePendingUploads();
     await storage.clear();
     this.lastFailure = null;
     this.monitorClient?.clearBreadcrumbs();

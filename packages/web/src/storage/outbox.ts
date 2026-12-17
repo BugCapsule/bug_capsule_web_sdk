@@ -165,15 +165,23 @@ export class UploadOutbox {
    * result for `onlyId` when given. Calls in one tab are serialized; another
    * tab already flushing makes this a no-op (`retryLater`, "queued").
    */
+  private generation = 0;
+
+  invalidatePendingUploads(): void {
+    this.generation++;
+    this.attempts.clear();
+  }
+
   flush(opts: {
     upload: (bytes: Uint8Array, capsuleId: string) => Promise<UploadResult>;
     allowed: () => boolean;
     onlyId?: string;
   }): Promise<UploadResult | null> {
+    const generation = this.generation;
     const run = async (): Promise<UploadResult | null> => {
       const previous = this.flushing;
       if (previous) await previous.catch(() => null);
-      return this.withLock(() => this.flushOnce(opts));
+      return this.withLock(() => this.flushOnce(opts, generation));
     };
     const p = run();
     this.flushing = p;
@@ -215,7 +223,7 @@ export class UploadOutbox {
     upload: (bytes: Uint8Array, capsuleId: string) => Promise<UploadResult>;
     allowed: () => boolean;
     onlyId?: string;
-  }): Promise<UploadResult | null> {
+  }, generation: number): Promise<UploadResult | null> {
     let mine: UploadResult | null = null;
     const state = await this.retryState();
     if (state.retryAt !== null && this.now() < state.retryAt) {
@@ -231,13 +239,14 @@ export class UploadOutbox {
     queue = [...queue].sort((a, b) => (this.attempts.get(a.capsuleId) ?? 0) - (this.attempts.get(b.capsuleId) ?? 0));
     let failures = state.failures;
     for (const entry of queue) {
-      if (this.closed || !opts.allowed()) break;
+      if (generation !== this.generation || this.closed || !opts.allowed()) break;
       const bytes = entry.bytes;
       if (!this.kind.isValid(bytes)) {
         await this.storage.remove(this.kind.store, [entry.id]).catch(() => {});
         continue;
       }
       const result = await opts.upload(bytes, entry.capsuleId);
+      if (generation !== this.generation) break;
       if (entry.capsuleId === opts.onlyId) mine = result;
       if (result.status === 'retryLater') {
         this.attempts.set(entry.capsuleId, (this.attempts.get(entry.capsuleId) ?? 0) + 1);
