@@ -76,6 +76,8 @@ export function cardSpans(text: string): [number, number][] {
   // An HTML or JS whitespace escape (`&nbsp;` `&#32;` `\u0020` …) is one separator character; its digits are no group (D58 g).
   const esc = String.raw`&nbsp;|&#32;|&#160;|&#[xX]20;|&#[xX][aA]0;|\\u0020|\\u00[aA]0|\\[xX]20`;
   for (const m of text.matchAll(new RegExp(String.raw`\p{Nd}+(?:(?:${esc}|[^\p{L}\p{N}]){1,3}\p{Nd}+)*`, 'gu'))) {
+    // Even before stripping separators, fewer than 13 UTF-16 units cannot make a card.
+    if (m[0].length < 13) continue;
     // A change of digit script is a group boundary (D56 a): `456٤١١١ ١١١١ …` holds the card `٤١١١ ١١١١ …`.
     const groups = [...m[0].matchAll(new RegExp(esc + String.raw`|\p{Nd}+`, 'gu'))].filter((g) => /^\p{Nd}/u.test(g[0])).flatMap((g) => scriptRuns(g[0]).map(([o, r]) => [m.index! + g.index! + o, r] as const));
     for (let i = 0; i < groups.length; i++) {
@@ -304,6 +306,8 @@ export const squeeze = (t: string): Sq | null => {
 };
 function redactSecretPairs(text: string, marker: string, mode: 'text' | 'segment' | 'element' = 'text', extra?: (name: string) => boolean): string {
   if (!/[=:：＝>&\\]/.test(text)) return text;
+  // PAIR_HEAD requires this lookahead after any leading soft hyphens, even for custom keys.
+  if (!/[\p{L}\p{N}_.\-[]/u.test(text)) return text;
   const re = new RegExp(PAIR_HEAD, 'gu');
   const at = new RegExp(PAIR_HEAD, 'uy');
   let sq: Sq | null = null;
