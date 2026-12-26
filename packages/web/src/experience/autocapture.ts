@@ -60,7 +60,7 @@ export function installAutocapture(engine: ExperienceEngine, sensitiveSelector: 
       try {
         fn(...a);
       } catch (e) {
-        engine.log(`autocapture error ignored: ${String(e)}`);
+        engine.log('Autocapture failed');
       }
     };
   const on = <K extends string>(target: EventTarget, type: K, fn: (e: Event) => void, opts: AddEventListenerOptions = { capture: true, passive: true }) => {

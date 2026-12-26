@@ -624,7 +624,7 @@ export class ExperienceEngine {
         s.attributionSent = true;
         this.sessions.write(true);
       }
-      this.sealing = this.sealing.then(() => this.writeBatch(s.id, block, items)).catch((e) => this.log(`could not queue events: ${String(e)}`));
+      this.sealing = this.sealing.then(() => this.writeBatch(s.id, block, items)).catch(() => this.log('Event queue failed'));
     }
   }
 
@@ -728,7 +728,7 @@ export class ExperienceEngine {
       return;
     }
     if (result.status === 'unsupported') {
-      this.log('not on this backend (404): off for this page, queue kept');
+      this.log('404: paused, queue kept');
       this.halt('unsupported', false);
       return;
     }
@@ -912,7 +912,7 @@ export class ExperienceEngine {
 
   setScreenName(name: string): void {
     const key = normalizeScreenName(String(name ?? ''), this.pageMode(), this.d.host.redactor);
-    if (!key) return this.log('setScreenName ignored: empty name');
+    if (!key) return this.log('Empty screen name');
     if (this.screen?.key === key) return;
     this.newVisit(key, 'override', this.screen ? 'push' : undefined, true);
   }
@@ -991,7 +991,7 @@ export class ExperienceEngine {
     const items = this.buffer;
     this.buffer = [];
     const block = this.block(old);
-    this.sealing = this.sealing.then(() => this.writeBatch(old.id, block, items)).catch((e) => this.log(`could not queue events: ${String(e)}`));
+    this.sealing = this.sealing.then(() => this.writeBatch(old.id, block, items)).catch(() => this.log('Event queue failed'));
     if (newIdentity) {
       this.userId = null;
       this.sessions.rotateAnonymousId();
@@ -1072,33 +1072,33 @@ export class ExperienceEngine {
   // --------------------------------------------------------- custom API
 
   track(name: string, props?: Record<string, unknown>): void {
-    if (!isEventName(name)) return this.log(`track ignored: invalid event name "${String(name).substring(0, 40)}"`);
+    if (!isEventName(name)) return this.log(`Invalid event name`);
     if (this.secretName('track', name)) return;
     if (!this.capturing) return;
-    this.add(this.base('custom', { props: { ...this.clean(props, `track(${name})`), name } }));
+    this.add(this.base('custom', { props: { ...this.clean(props, 'track'), name } }));
     this.recordingTrigger({ event: name });
   }
 
   outcome(name: string, status: string, props?: Record<string, unknown>): void {
-    if (!isOutcomeName(name)) return this.log(`outcome ignored: invalid name "${String(name).substring(0, 40)}"`);
+    if (!isOutcomeName(name)) return this.log(`Invalid outcome name`);
     if (this.secretName('outcome', name)) return;
-    if (status !== 'success' && status !== 'failure' && status !== 'abandoned') return this.log(`outcome ignored: status must be success, failure or abandoned`);
+    if (status !== 'success' && status !== 'failure' && status !== 'abandoned') return this.log(`Invalid outcome status`);
     if (!this.capturing) return;
     // Client outcomes are never trusted: only the server API (`POST /v1/experience/outcomes`) records trusted ones.
-    this.add(this.base('outcome', { props: { ...this.clean(props, `outcome(${name})`), name, status, trusted: false } }));
+    this.add(this.base('outcome', { props: { ...this.clean(props, 'outcome'), name, status, trusted: false } }));
     this.recordingTrigger({ outcome: { name, status } });
   }
 
   /** Custom and outcome names that carry a secret are never sent (the backend rejects them). */
   private secretName(what: string, name: string): boolean {
     const bad = looksSensitive(name, this.d.host.redactor);
-    if (bad) this.log(`${what} ignored: the name looks like it carries a secret`);
+    if (bad) this.log(`${what} ignored: sensitive name`);
     return bad;
   }
 
   private clean(props: Record<string, unknown> | undefined, where: string): Props {
     const { props: out, dropped } = cleanProps(props, this.eff?.propertyAllowlist ?? new Set(), this.d.host.redactor);
-    if (dropped.length > 0) this.log(`${where}: dropped properties not on the allowlist or invalid: ${dropped.slice(0, 10).join(', ')}`);
+    if (dropped.length > 0) this.log(`${where}: ${dropped.length} properties dropped`);
     delete out.name;
     delete out.status;
     delete out.trusted;
@@ -1294,7 +1294,7 @@ export class ExperienceEngine {
       })
       .catch((e) => {
         this.recorderLoading = false;
-        this.log(`recording could not load: ${String(e)}`);
+        this.log(`Recording unavailable`);
         if (this.session?.recording?.state === 'recording') this.session.recording = { ...this.session.recording, state: 'unsupported_platform' };
       });
   }
@@ -1331,7 +1331,7 @@ export class ExperienceEngine {
   private async storeChunk(sessionId: string, body: Uint8Array, index: number): Promise<boolean> {
     if (!this.recordingOpen(sessionId)) return false;
     if (body.length > LIMITS.maxChunkWireBytes) {
-      this.log('recording chunk over 1 MiB compressed: dropped');
+      this.log('Chunk exceeds 1 MiB');
       return true;
     }
     this.chunkBytes += body.length;
