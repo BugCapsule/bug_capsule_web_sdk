@@ -40,6 +40,7 @@ export class EaUploader {
   private readonly failures: Record<QueueKind, number> = { batch: 0, chunk: 0 };
   private readonly retryAt: Record<QueueKind, number> = { batch: 0, chunk: 0 };
   private readonly running: Partial<Record<QueueKind, Promise<void>>> = {};
+  private readonly followUp: Partial<Record<QueueKind, Promise<void>>> = {};
   private timers: Partial<Record<QueueKind, ReturnType<typeof setTimeout>>> = {};
   private controller = new AbortController();
   private epoch = 0;
@@ -64,7 +65,19 @@ export class EaUploader {
     if (this.stopped) return Promise.resolve();
     if (!opts.force && this.retryAt[kind] > this.now) return Promise.resolve();
     const prior = this.running[kind];
-    if (prior) return opts.keepalive ? prior.then(() => this.flush(kind, opts)) : prior;
+    if (prior) {
+      // A pass snapshots the queue once. A concurrent flush may have sealed new
+      // records since that snapshot. Share one follow-up pass per queue.
+      const epoch = this.epoch;
+      if (opts.keepalive) return prior.then(() => epoch === this.epoch ? this.flush(kind, opts) : undefined);
+      return this.followUp[kind] ??= prior.then(() => {
+        delete this.followUp[kind];
+        if (epoch === this.epoch) return this.flush(kind, opts);
+      }, (err) => {
+        delete this.followUp[kind];
+        throw err;
+      });
+    }
     const p = this.withLock(kind, () => this.pass(kind, opts.keepalive === true)).finally(() => {
       if (this.running[kind] === p) delete this.running[kind];
     });

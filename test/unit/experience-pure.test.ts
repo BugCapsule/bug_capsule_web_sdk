@@ -349,6 +349,30 @@ describe('experience: queue bounds and uploader (offline, retry, backoff)', () =
     up.dispose();
   });
 
+  it('a concurrent flush waits for new records beyond the active snapshot', async () => {
+    const store = new MemoryEaStore();
+    const limits = { maxCount: 10, maxBytes: 1e6, maxAgeMs: 1e9 };
+    await store.put(rec(1, 1), limits, 1);
+    let started!: () => void;
+    let release!: () => void;
+    const sending = new Promise<void>(resolve => { started = resolve; });
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const transport = new Fake();
+    const send = transport.sendBatch.bind(transport);
+    transport.sendBatch = async json => { started(); await gate; return send(json); };
+    const up = new EaUploader({ store, transport, allowed: () => true, onResult: () => {} });
+    const first = up.flush('batch');
+    await sending;
+    await store.put(rec(2, 2), limits, 2);
+    const second = up.flush('batch');
+    assert.equal(up.flush('batch'), second);
+    release();
+    await Promise.all([first, second]);
+    assert.equal(transport.sent.length, 2);
+    assert.deepEqual(await store.list('batch'), []);
+    up.dispose();
+  });
+
   it('abort cancels in flight: the result of a purged request is ignored', async () => {
     const store = new MemoryEaStore();
     await store.put(rec(1, 1), { maxCount: 10, maxBytes: 1e6, maxAgeMs: 1e9 }, 1);

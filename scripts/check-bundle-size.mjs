@@ -62,7 +62,12 @@ if (existsSync(experienceEntry) && existsSync(recordingEntry)) {
 const entries = { '@bugcapsule/web': 'packages/web/dist/index.js', '@bugcapsule/web/experience': 'packages/web/dist/experience/index.js', '@bugcapsule/web/experience-recording': 'packages/web/dist/experience-recording/index.js' };
 
 if (process.argv.includes('--update')) {
-  const prior = existsSync(budgetFile) ? JSON.parse(readFileSync(budgetFile, 'utf8')) : {};
+  let prior = {};
+  try {
+    prior = JSON.parse(readFileSync(budgetFile, 'utf8'));
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
+  }
   const next = {};
   for (const [name, s] of Object.entries(sizes)) {
     // The core budget is only raised by --update when it would be exceeded (it is a ceiling, not a target).

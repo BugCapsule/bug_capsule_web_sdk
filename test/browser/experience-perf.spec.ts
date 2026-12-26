@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
@@ -11,7 +11,12 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(here, '../../test-results/experience-perf.json');
 
 function save(part: Record<string, unknown>): void {
-  const prior = existsSync(OUT) ? (JSON.parse(readFileSync(OUT, 'utf8')) as Record<string, unknown>) : {};
+  let prior: Record<string, unknown> = {};
+  try {
+    prior = JSON.parse(readFileSync(OUT, 'utf8'));
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
+  }
   mkdirSync(path.dirname(OUT), { recursive: true });
   writeFileSync(OUT, `${JSON.stringify({ ...prior, ...part }, null, 2)}\n`);
   console.log(JSON.stringify(part, null, 2));
