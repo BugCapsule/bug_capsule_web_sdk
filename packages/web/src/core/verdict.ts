@@ -124,6 +124,12 @@ export function assessAttempt(r: ReplayReport): AttemptAssessment {
       reasons.push('capsule has no failure assertion');
       break;
     case 'error':
+      // Shared replay protocol. A response with an HTTP status reached the server.
+      if (r.message?.startsWith('replay server unreachable: ') ||
+          (r.message?.startsWith('could not load capsule:') &&
+           /socketexception|connection refused|timed out|no route to host|unreachable|connection reset/i.test(r.message))) {
+        codes.add('transport.unreachable');
+      }
       reasons.push(`replay error: ${r.message ?? 'unknown'}`);
       break;
     case 'not_reproduced': {

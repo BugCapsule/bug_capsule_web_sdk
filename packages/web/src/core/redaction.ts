@@ -193,26 +193,41 @@ export class Redactor {
   private static readonly colonPair = /(?<![A-Za-z0-9_\-.])([A-Za-z0-9_\-.]{2,100})(\s*:\s*)([^,\s}{\][]+)/g;
   private static readonly digits = /\b[2-6]\d(?:[ -]?\d){11,17}\b/g;
 
-  /** Removes credentials from free text. Returns `text` itself when nothing matched. */
-  scrubText(text: string): string {
+  /**
+   * Removes credentials from free text. Returns `text` itself when nothing matched.
+   * A value that is already a marker (`[REDACTED]`, `:redacted`) is left as is (D51).
+   * `experience` (Experience Analytics text, D54/D57 e): the shared rules already ran (`experience/normalize.ts`), so
+   * the device and app rules run except the capsule auth-scheme and pair rules, which would undo the shared rules'
+   * deliberate keeps (`Token balance`, `password==[REDACTED]`). Capsules keep every capsule rule, which
+   * spec-fixtures/conformance/redaction.json pins for every SDK.
+   */
+  scrubText(text: string, experience = false): string {
     if (text.length < 5) return text;
     const P = Redactor.placeholder;
     let out = text;
-    out = out.replace(Redactor.authScheme, (_m, scheme: string) => `${scheme} ${P}`);
+    if (!experience) out = out.replace(Redactor.authScheme, (_m, scheme: string) => `${scheme} ${P}`);
     out = out.replace(Redactor.jwt, P);
     out = out.replace(Redactor.knownKeys, P);
-    out = out.replace(Redactor.quotedPair, (m, q1: string, key: string, sep: string, q2: string, value: string) =>
-      !this.isSensitiveQueryKey(key) || value === P ? m : `${q1}${key}${q1}${sep}${q2}${P}${q2}`,
-    );
-    out = out.replace(Redactor.equalsPair, (m, key: string, value: string) =>
-      !this.isSensitiveQueryKey(key) || value === P ? m : `${key}=${P}`,
-    );
-    out = out.replace(Redactor.colonPair, (m, key: string, sep: string, value: string) =>
-      value.startsWith('//') || !this.isSensitiveKey(key) || value.includes(P) ? m : `${key}${sep}${P}`,
-    );
+    if (!experience) out = this.scrubPairs(out);
     out = out.replace(Redactor.digits, (m) => (luhn(m) ? P : m));
     for (const p of this.patterns) out = out.replace(p, P);
     return out === text ? text : out;
+  }
+
+  /** Capsule `key=value`, `key: value` and quoted pairs with a sensitive name. */
+  private scrubPairs(text: string): string {
+    const P = Redactor.placeholder;
+    let out = text;
+    out = out.replace(Redactor.quotedPair, (m, q1: string, key: string, sep: string, q2: string, value: string) =>
+      !this.isSensitiveQueryKey(key) || value === P || value === ':redacted' ? m : `${q1}${key}${q1}${sep}${q2}${P}${q2}`,
+    );
+    // `password==[REDACTED]`: the pair's own second `=` is not part of the value (backend `redactPairs`, EA-10j).
+    out = out.replace(Redactor.equalsPair, (m, key: string, value: string) =>
+      !this.isSensitiveQueryKey(key) || /^=?(?:\[REDACTED\]|:redacted)$/.test(value) ? m : `${key}=${P}`,
+    );
+    return out.replace(Redactor.colonPair, (m, key: string, sep: string, value: string) =>
+      value.startsWith('//') || !this.isSensitiveKey(key) || value.includes(P) || value === ':redacted' ? m : `${key}${sep}${P}`,
+    );
   }
 
   // ------------------------------------------------------ headers and URLs
@@ -304,7 +319,8 @@ function isPlainRecord(v: unknown): boolean {
   return typeof v === 'object' && v !== null && Object.getPrototypeOf(v) === Object.prototype;
 }
 
-function luhn(candidate: string): boolean {
+/** Luhn check of a 13-19 digit candidate (spaces and dashes ignored); shared with Experience Analytics. */
+export function luhn(candidate: string): boolean {
   const digits = candidate.replace(/[ -]/g, '');
   if (digits.length < 13 || digits.length > 19) return false;
   let sum = 0;

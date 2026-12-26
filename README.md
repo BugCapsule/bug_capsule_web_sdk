@@ -521,6 +521,7 @@ total) to try the whole capture → replay → verify loop.
 | Quickstart (30 minutes, capture to verified fix) | [docs.bugcapsule.com/quickstart](https://docs.bugcapsule.com/quickstart.html) |
 | CLI reference | [docs.bugcapsule.com/cli](https://docs.bugcapsule.com/cli.html) |
 | Monitoring options | [docs/monitoring.md](docs/monitoring.md) |
+| Experience Analytics (unreleased, opt-in) | [docs/experience-analytics.md](docs/experience-analytics.md) |
 | How capture, replay and uploads work | [docs/how-it-works.md](docs/how-it-works.md) |
 | Troubleshooting | [docs.bugcapsule.com/troubleshooting](https://docs.bugcapsule.com/troubleshooting.html) |
 | Working on this repository | [docs/development.md](docs/development.md) |

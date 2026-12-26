@@ -37,6 +37,12 @@ renderApp();
   and v2), codec with bounded decoding, validator, redaction, request keys,
   typed values and interaction scheduling, flight recorder, verdict rules and
   replay protocol types. Works in browsers, workers and Node.
+- `@bugcapsule/web/experience` (unreleased, opt-in): Experience Analytics:
+  sessions, screen visits, taps and gestures, scroll, navigation, custom
+  events and outcomes, sent only with the user's analytics consent and when
+  the project enables it. `@bugcapsule/web/experience-recording` is its masked
+  DOM recording, loaded on demand. Neither changes the main entry. See
+  [docs/experience-analytics.md](https://github.com/BugCapsule/bug_capsule_web_sdk/blob/main/docs/experience-analytics.md).
 
 Related packages: [`@bugcapsule/react`](https://www.npmjs.com/package/@bugcapsule/react),
 [`@bugcapsule/web-replay`](https://www.npmjs.com/package/@bugcapsule/web-replay),

@@ -29,7 +29,7 @@ import { Monitor } from './monitoring/client.js';
 import type { CaptureContext, Mechanism, MonitorHooks, MonitoringLink } from './monitoring/types.js';
 import { BackendTransport, configScope, RemoteConfigController, type BugCapsuleTransport, type RemoteCaptureConfig } from './remote-config.js';
 import { detectReplayBridge, ReplayEngine, type ReplayBridge } from './replay/engine.js';
-import { openStorage, type SdkStorage } from './storage/idb.js';
+import { eaPurgeKey, openStorage, purgeEaLocal, signalEaPurge, type SdkStorage } from './storage/idb.js';
 import { expireSavedCaptures, liveCaptures, purgeCollected, saveCapture, UploadOutbox } from './storage/outbox.js';
 import { readConsent, writeConsent } from './consent.js';
 import { explicitBackendRefusal, parseConnectionToken, type ConnectionTokenError } from './connection-token.js';
@@ -85,7 +85,21 @@ interface HandledFailure {
   monitored: boolean;
   /** A Sentry event was linked to its capsule. */
   sentryLinked: boolean;
+  /** The monitoring event id sent for it, if any. */
+  eventId?: string | null;
 }
+
+/**
+ * @internal Signals for optional entries (`@bugcapsule/web/experience`):
+ * `remote` new remote config; `collection` consent switched off (`{ enabled: true }`:
+ * switched on in a page that started with it off); `clear`
+ * clearLocalData ran (here or in another tab); `purge` Experience Analytics data was deleted in another tab
+ * (`stop()`, consent withdrawal); `dispose` the SDK shut down; `failure` a failure was
+ * handled (`{ error, eventId, capsuleId, handled, kind }`); `route` the app
+ * reported navigation (`{ location, routeName }`).
+ */
+export type RuntimeSignal = 'remote' | 'collection' | 'clear' | 'purge' | 'dispose' | 'failure' | 'route';
+export type RuntimeListener = (signal: RuntimeSignal, data?: Record<string, unknown>) => void;
 
 /** How long a primitive thrown value (keyed by signature) counts as the same failure. */
 const PRIMITIVE_WINDOW_MS = 5000;
@@ -240,6 +254,24 @@ export class Runtime implements BugCapsuleSession {
   private readonly connection: ResolvedConnection;
   private firstEventAcceptedAt: number | null = null;
   private firstCapsuleAcceptedAt: number | null = null;
+  /** @internal Optional entries subscribe here; never called during replay setup failures. */
+  readonly listeners = new Set<RuntimeListener>();
+  /**
+   * @internal EA-51b N1: an Experience Analytics engine runs on this page (it deletes its own data on `clear`);
+   * otherwise `clearLocalData` deletes that data here. `eaClears` counts those deletions, so a `start()` still opening
+   * its queue database reopens it after the deletion.
+   */
+  eaEngine = false;
+  eaClears = 0;
+
+  private emit(signal: RuntimeSignal, data?: Record<string, unknown>): void {
+    for (const l of this.listeners) this.guard(() => l(signal, data));
+  }
+
+  /** @internal Capsule capture state of this page session, for Experience Analytics session records. */
+  get captureDecision(): CaptureDecision {
+    return this.engine ? 'replaying' : this.recording ? 'scheduled' : this.notRecording;
+  }
 
   constructor(
     input: Readonly<BugCapsuleConfig>,
@@ -693,13 +725,19 @@ export class Runtime implements BugCapsuleSession {
       });
     const onPageHide = () => this.guard(() => this.record('lifecycle', { state: 'paused' }));
     const onPageShow = (e: PageTransitionEvent) => this.guard(() => e.persisted && this.record('lifecycle', { state: 'resumed' }));
+    // EA-51c C1 / D77: another tab of this origin deleted Experience Analytics data (`clearLocalData()`: `clear`;
+    // `stop()` or consent withdrawal: `purge`); an engine on this page drops its unsent data too.
+    const purgeKey = eaPurgeKey(this.config.storageName ?? 'bugcapsule');
+    const onStorage = (e: StorageEvent) => e.key === purgeKey && e.newValue && this.emit(e.newValue.startsWith('clear') ? 'clear' : 'purge');
     document.addEventListener('visibilitychange', onVisibility);
     addEventListener('pagehide', onPageHide);
     addEventListener('pageshow', onPageShow);
+    addEventListener('storage', onStorage);
     this.cleanups.push(() => {
       document.removeEventListener('visibilitychange', onVisibility);
       removeEventListener('pagehide', onPageHide);
       removeEventListener('pageshow', onPageShow);
+      removeEventListener('storage', onStorage);
     });
   }
 
@@ -835,6 +873,7 @@ export class Runtime implements BugCapsuleSession {
     const failure = this.failureOf(error);
     const entry = this.remember(error, synthetic, failure, this.decideFailure(failure));
     this.monitorFailure(entry, error, mechanism, context);
+    if (!this.engine) this.emit('failure', { error, eventId: entry.eventId ?? null, capsuleId: entry.capsuleId, handled: mechanism.handled !== false, kind: mechanism.type });
   }
 
   private failureOf(error: unknown): FailureRecord {
@@ -846,6 +885,7 @@ export class Runtime implements BugCapsuleSession {
     if (!monitor || this.engine || entry.monitored || !entry.failure) return;
     entry.monitored = true;
     const eventId = monitor.captureError(error, { ...context, mechanism }, { capsuleId: entry.capsuleId });
+    entry.eventId = eventId;
     this.linkFailure(entry.failure, entry.capsuleId, eventId);
   }
 
@@ -1156,6 +1196,7 @@ export class Runtime implements BugCapsuleSession {
   // ---------------------------------------------------------- remote config
 
   private applyRemote(previous: RemoteCaptureConfig | null, next: RemoteCaptureConfig): void {
+    this.emit('remote');
     this.monitorClient?.applyRemote(next);
     this.maxCapsuleBytes = next.maxCapsuleBytes;
     if (!next.enabled) {
@@ -1223,6 +1264,11 @@ export class Runtime implements BugCapsuleSession {
     return this.collecting;
   }
 
+  /** @internal Collection was switched off in this page session: switching it on again applies from the next load. */
+  get collectionWithdrawn(): boolean {
+    return this.withdrawn;
+  }
+
   /**
    * Consent switch (BC-ENT-038), persisted. Off: recording stops, monitoring
    * stops, nothing is uploaded, and queued capsules, envelopes and saved
@@ -1239,13 +1285,16 @@ export class Runtime implements BugCapsuleSession {
     this.collecting = enabled;
     if (!enabled) {
       this.withdrawn = true;
+      this.emit('collection');
       this.stopRecording('disabled');
       this.lastFailure = null;
       this.monitorClient?.kill();
       await this.purgeCollected();
       return;
     }
-    if (this.disposed || this.engine || this.withdrawn || this.prepared) return;
+    if (this.disposed || this.engine || this.withdrawn) return;
+    this.emit('collection', { enabled: true });
+    if (this.prepared) return;
     this.notRecording = 'not_recording';
     try {
       await withTimeout(this.prepareCapture(), this.config.setupTimeoutMs ?? 5000);
@@ -1268,6 +1317,11 @@ export class Runtime implements BugCapsuleSession {
    * (if on) continues from a fresh launch checkpoint.
    */
   async clearLocalData(): Promise<void> {
+    this.emit('clear');
+    if (!this.eaEngine) {
+      this.eaClears++;
+      await purgeEaLocal(this.config.storageName ?? 'bugcapsule', true);
+    } else signalEaPurge(this.config.storageName ?? 'bugcapsule', true);
     const storage = await this.storage();
     this.outbox?.invalidatePendingUploads();
     this.monitorClient?.outbox.invalidatePendingUploads();
@@ -1426,7 +1480,10 @@ export class Runtime implements BugCapsuleSession {
   // ---------------------------------------------------------------- history
 
   route(location: string, source?: string, action?: string, routeName?: string): void {
-    if (!this.engine) this.monitorClient?.navigation(location, source ?? 'app', action, routeName);
+    if (!this.engine) {
+      this.monitorClient?.navigation(location, source ?? 'app', action, routeName);
+      this.emit('route', { location, routeName });
+    }
     const history = this.integrations.find((i): i is HistoryIntegration => i instanceof HistoryIntegration);
     if (history) history.route(location, source, action);
     else this.record('route', { location: this.currentRedactor.redactUrl(location), ...(source ? { source } : {}), ...(action ? { action } : {}) });
@@ -1434,6 +1491,8 @@ export class Runtime implements BugCapsuleSession {
 
   async dispose(): Promise<void> {
     this.disposed = true;
+    this.emit('dispose');
+    this.listeners.clear();
     this.stopRecording('disabled');
     this.remote?.dispose();
     this.monitorClient?.dispose();
