@@ -43,6 +43,71 @@ export interface SdkStorage {
   close(): void;
 }
 
+/** The Experience Analytics database (its own database; `experience/store.ts` opens it). */
+export const eaDatabaseName = (storageName: string): string => (storageName === 'bugcapsule' ? 'bugcapsule-experience' : `bugcapsule-experience:${storageName}`);
+
+/**
+ * EA-51c C1 / D77: the localStorage key whose change tells the Experience Analytics engines running in other tabs of
+ * this origin that Experience Analytics data was deleted (`clear:…` with the device id, `stop:…` otherwise). The
+ * runtime turns it into a `clear` or `purge` signal (see `Runtime.installLifecycle`).
+ */
+export const eaPurgeKey = (storageName: string): string => `bugcapsule:${storageName}:ea.purge`;
+
+/** Tells the other tabs (see {@link eaPurgeKey}); a new value every time, so every call is an event. */
+export function signalEaPurge(storageName: string, deviceId: boolean): void {
+  try {
+    globalThis.localStorage?.setItem(eaPurgeKey(storageName), `${deviceId ? 'clear' : 'stop'}:${Date.now()}:${Math.random()}`);
+  } catch {
+    // blocked storage: other tabs learn of it at their next load
+  }
+}
+
+/**
+ * Deletes Experience Analytics data on this device when no Experience Analytics engine is running on this page
+ * (EA-51b N1: `stop()`, consent withdrawal and `clearLocalData()` before or without `experience.start()`): the unload
+ * stash (it holds the raw user id), the session and the queued records; with `deviceId`, the anonymous device id and
+ * the sequence counters too. Consent choices are kept. Engines running in other tabs are told (D77 a) and drop their
+ * own unsent data. The database itself stays (D77 c: deleting it closed those tabs' connections, so they stopped
+ * sending) and is never created here.
+ */
+export async function purgeEaLocal(storageName: string, deviceId: boolean, kvs?: (Pick<Storage, 'removeItem'> | null)[]): Promise<void> {
+  for (const kv of kvs ?? (['localStorage', 'sessionStorage'] as const).map((n) => { try { return globalThis[n] ?? null; } catch { return null; } }))
+    for (const k of deviceId ? ['stash', 'session', 'anon'] : ['stash', 'session']) {
+      try {
+        kv?.removeItem(`bugcapsule:${storageName}:ea.${k}`);
+      } catch {
+        // blocked storage
+      }
+    }
+  signalEaPurge(storageName, deviceId);
+  if (typeof indexedDB === 'undefined') return;
+  await new Promise<void>((resolve) => {
+    try {
+      const r = indexedDB.open(eaDatabaseName(storageName));
+      // Not there: aborting the upgrade leaves no database behind.
+      r.onupgradeneeded = () => r.transaction?.abort();
+      r.onerror = r.onblocked = () => resolve();
+      r.onsuccess = () => {
+        const db = r.result;
+        try {
+          const tx = db.transaction(['queue', 'kv'], 'readwrite');
+          tx.objectStore('queue').clear();
+          if (deviceId) tx.objectStore('kv').clear();
+          tx.oncomplete = tx.onerror = tx.onabort = () => {
+            db.close();
+            resolve();
+          };
+        } catch {
+          db.close();
+          resolve();
+        }
+      };
+    } catch {
+      resolve();
+    }
+  });
+}
+
 /** The id prefix of a record enqueued at `ms` (see {@link StoredCapsule.id}). */
 export const idPrefix = (ms: number): string => String(Math.max(0, Math.floor(ms))).padStart(15, '0');
 
@@ -57,14 +122,15 @@ interface Lease {
 /** 2 added the `envelopes` store. */
 const VERSION = 2;
 
-function request<T>(req: IDBRequest<T>): Promise<T> {
+/** Shared with the Experience Analytics store. */
+export function request<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error ?? new Error('IndexedDB request failed'));
   });
 }
 
-function done(tx: IDBTransaction): Promise<void> {
+export function done(tx: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error ?? new Error('IndexedDB transaction failed'));

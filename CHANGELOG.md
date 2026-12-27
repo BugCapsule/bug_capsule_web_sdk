@@ -1,3 +1,9 @@
+## 0.6.0
+
+- Redact card numbers written with supplementary Unicode digits and preserve adjacent text across mixed digit scripts.
+
+- Add opt-in Experience Analytics, consent controls, session recording, custom events and interaction signals. See docs/experience-analytics.md for limits.
+
 ## 0.5.0 — 2026-12-18
 
 - Distinguish failure scenarios within a session. Check coverage before sending queued recordings. Older servers continue to receive uploads.
@@ -22,6 +28,7 @@
 
 ## Unreleased
 
+- Add opt-in Experience Analytics entries `@bugcapsule/web/experience` and `@bugcapsule/web/experience-recording` (masked DOM recording, loaded on demand). Off unless the app calls `experience.start()`, the user grants the separate `analytics` consent purpose and the project enables it; withdrawing consent deletes queued data. The main entry is unchanged apart from internal runtime hooks and parsing the optional `experience` block of `/v1/sdk/config`. See docs/experience-analytics.md. Screen keys follow the backend's canonical rules: hash-router routes are keyed by their fragment route and sent with `routeMode`, and names keep spaces, case and decoded Unicode. Card numbers are redacted for 1-3 character separators, any digit script and up to two percent-encodings.
 - Add `@bugcapsule/emergency-guard`: server-side enforcement of emergency policies for Node.js 20+. Fetches and verifies the signed policy document (ES256 against the configured trust anchor), refuses replayed or expired documents, evaluates synchronously for platform `SERVER`, and throws `EmergencyBlockedError` (RFC 9457 `503` problem) before irreversible operations. Includes per-feature failure modes, `strong` consistency checks, an optional cache file, Express-style middleware and idempotency helpers. Passes the shared `spec-fixtures/emergency-v1` vectors.
 
 ## 0.4.0-beta.4 — 2026-10-28

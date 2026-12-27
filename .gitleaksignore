@@ -1,0 +1,6 @@
+
+# Exact synthetic inputs for Experience Analytics privacy and redaction tests.
+9eb1183f926d04c2a58e6385f4eab87754cc91de:test/unit/experience-pure.test.ts:stripe-access-token:43
+9eb1183f926d04c2a58e6385f4eab87754cc91de:test/browser/experience.spec.ts:generic-api-key:134
+9eb1183f926d04c2a58e6385f4eab87754cc91de:test/browser/experience-contract.spec.ts:stripe-access-token:231
+9eb1183f926d04c2a58e6385f4eab87754cc91de:test/browser/experience-contract.spec.ts:generic-api-key:98

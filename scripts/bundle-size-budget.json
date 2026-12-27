@@ -2,6 +2,19 @@
   "@bugcapsule/web": {
     "entry": "packages/web/dist/index.js",
     "gzipBytes": 71848,
-    "measuredGzipBytes": 65316
+    "measuredGzipBytes": 65845
+  },
+  "@bugcapsule/web/experience": {
+    "entry": "packages/web/dist/experience/index.js",
+    "gzipBytes": 28416,
+    "measuredGzipBytes": 28277,
+    "measuredAs": "added to an app that already ships @bugcapsule/web",
+    "reason": "EA-24p linear PAIR scan, +104 B"
+  },
+  "@bugcapsule/web/experience-recording": {
+    "entry": "packages/web/dist/experience-recording/index.js",
+    "gzipBytes": 6340,
+    "measuredGzipBytes": 5905,
+    "measuredAs": "added to an app that already ships @bugcapsule/web"
   }
 }

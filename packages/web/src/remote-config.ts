@@ -34,6 +34,12 @@ export interface RemoteCaptureConfig {
    * bytes, at most 64 KiB). Null when the backend did not send it.
    */
   maxInteractionPayloadBytes: number | null;
+  /**
+   * Experience Analytics block, passed through unparsed (the lazily loaded
+   * `@bugcapsule/web/experience` entry validates it). Absent when the backend
+   * did not send one: Experience Analytics stays off.
+   */
+  experience?: Record<string, unknown>;
 }
 
 /**
@@ -61,7 +67,8 @@ export function parseRemoteConfig(j: Record<string, unknown>, fetchedAtMs?: numb
   const targets = field<unknown[]>('tracePropagationTargets', 'array');
   const disabledAdapters = field<unknown[]>('disabledAdapters', 'array');
   const interactionPayload = field<number>('maxInteractionPayloadBytes', 'number');
-  return {
+  const ex = j.experience;
+  const config: RemoteCaptureConfig = {
     enabled: field<boolean>('enabled', 'boolean') ?? true,
     sampleRate: Number.isNaN(rate) ? 0 : Math.min(1, Math.max(0, rate)),
     maxCapsuleBytes: Number.isNaN(maxBytes) ? 1 : Math.min(MAX_REMOTE_CAPSULE_BYTES, Math.max(1, Math.floor(maxBytes))),
@@ -79,6 +86,8 @@ export function parseRemoteConfig(j: Record<string, unknown>, fetchedAtMs?: numb
     maxInteractionPayloadBytes:
       interactionPayload === undefined || Number.isNaN(interactionPayload) ? null : Math.min(64 * 1024, Math.max(0, Math.floor(interactionPayload))),
   };
+  if (ex && typeof ex === 'object' && !Array.isArray(ex)) config.experience = ex as Record<string, unknown>;
+  return config;
 }
 
 export type ConfigFetchResult =
@@ -99,7 +108,8 @@ export interface BugCapsuleTransport {
   sendEnvelope?(json: string, options?: { keepalive?: boolean }): Promise<UploadResult>;
 }
 
-function retryAfterMs(res: Response): number | undefined {
+/** `Retry-After` in ms (seconds or an HTTP date), capped at a day; shared with Experience Analytics. */
+export function retryAfterMs(res: Response): number | undefined {
   const raw = res.headers.get('retry-after');
   if (!raw) return undefined;
   const seconds = Number.parseInt(raw.trim(), 10);

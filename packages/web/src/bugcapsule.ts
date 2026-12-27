@@ -1,6 +1,6 @@
 import { Runtime, type RuntimeOverrides } from './runtime.js';
 import { readConsent, writeConsent } from './consent.js';
-import { openStorage, type SdkStorage } from './storage/idb.js';
+import { openStorage, purgeEaLocal, type SdkStorage } from './storage/idb.js';
 import { purgeCollected } from './storage/outbox.js';
 import { postconditions } from './replay/engine.js';
 import type { StateSerializer } from './integrations/state.js';
@@ -279,13 +279,16 @@ export const BugCapsule = {
   /**
    * Deletes everything the SDK stored on this device: queued capsules and
    * events, saved captures, cached remote config and retry state (IndexedDB),
-   * plus this page's in-memory event buffer and breadcrumbs. The consent
-   * choice is kept. Can be called before `init` (pass the same
+   * plus this page's in-memory event buffer and breadcrumbs, and Experience
+   * Analytics data (queued batches and chunks, the unload stash, the session
+   * and the device id), whether or not `experience.start()` ran on this page.
+   * The consent choice is kept. Can be called before `init` (pass the same
    * `storageName` as the config, if you set one).
    */
   async clearLocalData(options: { storageName?: string } = {}): Promise<void> {
     if (rt) return rt.clearLocalData();
     await withStorage(options.storageName, (s) => s.clear());
+    await purgeEaLocal(options.storageName ?? 'bugcapsule', true);
   },
 
   // ------------------------------------------------------------ monitoring
