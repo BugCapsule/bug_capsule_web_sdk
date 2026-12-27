@@ -161,10 +161,12 @@ const RUN_AT = new RegExp(String.raw`(?:\p{Cf}*(?:->|=>|${ENCODED_MARK}|(?!:reda
 const shyLen = (t: string, at: number): number => ((SHY_RUN.lastIndex = at), SHY_RUN.exec(t)![0].length);
 const SHY_RUN = /\u00ad*/y;
 const CF_RUN = /\p{Cf}*/uy;
+const MARK = new RegExp(String.raw`=>|->|${ENCODED_MARK}|[:=：＝]`, 'g');
 /** The end of the last mark in a separator run, or -1. */
 const markEnd = (run: string): number => {
   let end = -1;
-  for (const k of run.matchAll(new RegExp(String.raw`=>|->|${ENCODED_MARK}|[:=：＝]`, 'g'))) end = k.index! + k[0].length;
+  // The failed final global match resets lastIndex. No callbacks run inside this loop.
+  while (MARK.test(run)) end = MARK.lastIndex;
   return end;
 };
 /** A text value character (D58 a): a default-ignorable never ends a value. */
@@ -470,7 +472,7 @@ const redactKeySchemes = (key: string): string =>
  */
 function textPairs(s: string): string {
   const re = /((?:\\?["'])?)([A-Za-z0-9_.-]{1,128})\1([\s\p{Cf}]*(?:-\p{Cf}*>|[:=](?:\p{Cf}*[=>])*)[\s\p{Cf}]*)((?:[^\w\s\p{Cf}"'\\,;&]{1,3}|[^\w\s\p{Cf}"'\\,;&]{0,2}[rubfRUBF])(?=\\?["']))?((?:\\?["'])?)(?=[^\s\p{Cf}"'&,;}=>])/gu;
-  if (!/[:=>]/.test(s)) return s;
+  if (!/[:=>]/.test(s) || !TEXT_KEY.test(s)) return s;
   // EA-24p (D157 b): `pairNext` skips the starts that cannot match (it replaces the D79 a FREE squeeze here).
   const exec = pairNext(s, re);
   let out = '';
@@ -546,10 +548,13 @@ export const pairNext = (s: string, re: RegExp) => {
   const dead: boolean[] = [];
   // The key ends at `q` and is `n` long (1-128): can the rest match there?
   const ok = (q: number, n: number) => n > 0 && n < 129 && !(dead[q] ??= ((rest.lastIndex = q), !rest.test(s)));
+  const start = /[\w."'\\-]/g;
   let r0 = 0;
   let e = 0;
   return (): RegExpExecArray | null => {
-    for (let p = re.lastIndex; p < s.length; p++) {
+    start.lastIndex = re.lastIndex;
+    while (start.test(s)) {
+      const p = start.lastIndex - 1;
       // `e`: the end of the key-character run from `p` (kept while `p` stays in the run `[r0, e)`).
       if (p < r0 || p >= e) for (r0 = e = p; /[\w.-]/.test(s[e] ?? ' '); ) e++;
       if (/["'\\]/.test(s[p]!) || ok(e, e - p) || (s[e - 1] === '-' && ok(e - 1, e - 1 - p))) {
