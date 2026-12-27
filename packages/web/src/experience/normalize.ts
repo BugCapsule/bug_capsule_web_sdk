@@ -469,6 +469,7 @@ const redactKeySchemes = (key: string): string =>
  * scan at its value; a value that is already a marker (also after the pair's own extra `=`) is left as is.
  */
 function textPairs(s: string): string {
+  if (!/[:=>]/.test(s)) return s;
   const re = /((?:\\?["'])?)([A-Za-z0-9_.-]{1,128})\1([\s\p{Cf}]*(?:-\p{Cf}*>|[:=](?:\p{Cf}*[=>])*)[\s\p{Cf}]*)((?:[^\w\s\p{Cf}"'\\,;&]{1,3}|[^\w\s\p{Cf}"'\\,;&]{0,2}[rubfRUBF])(?=\\?["']))?((?:\\?["'])?)(?=[^\s\p{Cf}"'&,;}=>])/gu;
   // EA-24p (D157 b): `pairNext` skips the starts that cannot match (it replaces the D79 a FREE squeeze here).
   const exec = pairNext(s, re);
@@ -737,7 +738,9 @@ function scrubOnce(text: string, redactor: Scrub): [string, string] {
   out = replaceSpans(out, phoneSpans(out), REDACTED);
   // The backend's text rules, then the device and app rules without the capsule auth-scheme and pair rules (D54, D57 e).
   out = redactor.scrubText(serverText(out), true);
-  for (const [re, run] of EXTRA_TEXT_RULES) out = replaceByRun(out, re, run);
+  // Avoid a per-code-unit scan when a required part of the rule is absent.
+  if (out.includes('@')) out = replaceByRun(out, ...EXTRA_TEXT_RULES[0]!);
+  if (/[a-z]/i.test(out)) out = replaceByRun(out, ...EXTRA_TEXT_RULES[1]!);
   out = out.replace(/\b(otp|pin|cvv|cvc|code|passcode)((?:\s+(?:is|was|are))?\s*(?:[:=#]\s*)?)\d{3,8}\b/gi, `$1$2${REDACTED}`);
   // Each part of a token between markers is judged on its own; the quote closing a quoted marker stays. Tokens end at
   // whitespace and at `/` (D56 c: `…/otp-482913` is judged as `otp-482913`).
