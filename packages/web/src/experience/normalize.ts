@@ -55,16 +55,6 @@ const EDGE_SPACES = new RegExp(`^${SPACES.source}|${SPACES.source}$`, 'gu');
 
 
 const ND = /\p{Nd}/u;
-/** D49: any Unicode decimal digit (Arabic-Indic, full-width…) as its ASCII digit; Nd digits come in runs of 0-9. */
-function asciiDigits(run: string): string {
-  return run.replace(/\p{Nd}/gu, (c) => {
-    const cp = c.codePointAt(0)!;
-    let zero = cp;
-    while (ND.test(String.fromCodePoint(zero - 1))) zero--;
-    return String((cp - zero) % 10);
-  });
-}
-
 /**
  * Card numbers in any spelling (D44): digit groups joined by 1-3 characters
  * that are not letters or digits (any space, tab, dot, `+`, `/`, dashes);
@@ -79,14 +69,32 @@ export function cardSpans(text: string): [number, number][] {
     // Even before stripping separators, fewer than 13 UTF-16 units cannot make a card.
     if (m[0].length < 13) continue;
     // A change of digit script is a group boundary (D56 a): `456٤١١١ ١١١١ …` holds the card `٤١١١ ١١١١ …`.
-    const groups = [...m[0].matchAll(new RegExp(esc + String.raw`|\p{Nd}+`, 'gu'))].filter((g) => /^\p{Nd}/u.test(g[0])).flatMap((g) => scriptRuns(g[0]).map(([o, r]) => [m.index! + g.index! + o, r] as const));
+    const groups: [number, number, string][] = [];
+    for (const g of m[0].matchAll(new RegExp(esc + String.raw`|\p{Nd}+`, 'gu'))) {
+      if (!/^\p{Nd}/u.test(g[0])) continue;
+      let zero = -1, at = m.index! + g.index!;
+      for (const digit of g[0]) {
+        const cp = digit.codePointAt(0)!;
+        let d = cp - 48;
+        if (cp > 57) {
+          let start = cp;
+          while (ND.test(String.fromCodePoint(start - 1))) start--;
+          d = (cp - start) % 10;
+        }
+        if (cp - d !== zero) groups.push([at, at, '']);
+        zero = cp - d;
+        const current = groups[groups.length - 1]!;
+        current[1] = at += digit.length;
+        current[2] += d;
+      }
+    }
     for (let i = 0; i < groups.length; i++) {
       let digits = '';
       for (let j = i; j < groups.length; j++) {
-        digits += asciiDigits(groups[j]![1]);
+        digits += groups[j]![2];
         if (digits.length > 19) break;
         if (digits.length >= 13 && luhn(digits)) {
-          spans.push([groups[i]![0], groups[j]![0] + groups[j]![1].length]);
+          spans.push([groups[i]![0], groups[j]![1]]);
           i = j;
           break;
         }
@@ -94,23 +102,6 @@ export function cardSpans(text: string): [number, number][] {
     }
   }
   return spans;
-}
-
-/** Splits a digit run where the digit script changes (the zero's code point differs): [offset, run][]. */
-function scriptRuns(run: string): [number, string][] {
-  const out: [number, string][] = [];
-  let zero = -1, start = 0, offset = 0;
-  for (const digit of run) {
-    const z = digit.codePointAt(0)! - Number(asciiDigits(digit));
-    if (z !== zero) {
-      if (offset > start) out.push([start, run.slice(start, offset)]);
-      start = offset;
-      zero = z;
-    }
-    offset += digit.length;
-  }
-  if (offset > start) out.push([start, run.slice(start)]);
-  return out;
 }
 
 const hasCard = (text: string): boolean => cardSpans(text).length > 0;
@@ -593,6 +584,9 @@ const keepTail = (b: number, tail: string | undefined, all: string, end: number)
  * token-shaped value, JWTs, known key formats, URL user info, then sensitive pairs.
  */
 function serverText(s: string): string {
+  // Server rules below all require an ASCII digit or letter. The app's
+  // redactor still runs on every value, including punctuation-only inputs.
+  if (!/[a-z0-9]/i.test(s)) return s;
   return textPairs(
     s
       .replace(/\b\d(?:[ -]?\d){12,18}\b/g, (m) => (luhn(m) ? REDACTED : m))
