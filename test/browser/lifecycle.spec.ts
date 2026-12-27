@@ -90,12 +90,20 @@ test('clearLocalData before init empties the database', async ({ page }) => {
   await init(page);
   await page.evaluate(() => window.BC.BugCapsule.fail('queued_bug'));
   await expect.poll(() => page.evaluate(() => window.BC.BugCapsule.pendingUploads())).toBe(1);
-  // clear() deliberately preserves cross-tab leases. Let the offline drain release
-  // its lock before unloading the owner so we can assert a completely empty DB.
-  await expect.poll(async () => (await stored(page)).kv.filter((k) => k.startsWith('lease:'))).toEqual([]);
   await page.reload();
   await page.evaluate(() => window.BC.BugCapsule.clearLocalData());
-  expect(await stored(page)).toMatchObject({ outbox: 0, captures: 0, envelopes: 0, kv: [] });
+  const after = await stored(page);
+  expect(after).toMatchObject({ outbox: 0, captures: 0, envelopes: 0 });
+  // Unload can start an upload. Storage.clear must preserve another tab's lock,
+  // but no capture, identifier, config or other app data may remain.
+  for (const key of after.kv) {
+    expect(key).toMatch(/^lease:bugcapsule:bugcapsule:(outbox|envelopes)$/);
+    const value = await page.evaluate(async (key) => {
+      const db = await window.BCInternal.openStorage('bugcapsule');
+      try { return await db.getKv(key); } finally { db.close(); }
+    }, key);
+    if (value != null) expect(value).toEqual({ owner: expect.any(String), until: expect.any(Number) });
+  }
 });
 
 test('setCollectionEnabled(false) stops capture, purges queued data, and persists across reloads', async ({ page }) => {
