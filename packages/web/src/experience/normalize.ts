@@ -469,8 +469,8 @@ const redactKeySchemes = (key: string): string =>
  * scan at its value; a value that is already a marker (also after the pair's own extra `=`) is left as is.
  */
 function textPairs(s: string): string {
-  if (!/[:=>]/.test(s)) return s;
   const re = /((?:\\?["'])?)([A-Za-z0-9_.-]{1,128})\1([\s\p{Cf}]*(?:-\p{Cf}*>|[:=](?:\p{Cf}*[=>])*)[\s\p{Cf}]*)((?:[^\w\s\p{Cf}"'\\,;&]{1,3}|[^\w\s\p{Cf}"'\\,;&]{0,2}[rubfRUBF])(?=\\?["']))?((?:\\?["'])?)(?=[^\s\p{Cf}"'&,;}=>])/gu;
+  if (!/[:=>]/.test(s)) return s;
   // EA-24p (D157 b): `pairNext` skips the starts that cannot match (it replaces the D79 a FREE squeeze here).
   const exec = pairNext(s, re);
   let out = '';
