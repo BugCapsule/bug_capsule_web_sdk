@@ -69,7 +69,9 @@ export function cardSpans(text: string): [number, number][] {
     // Even before stripping separators, fewer than 13 UTF-16 units cannot make a card.
     if (m[0].length < 13) continue;
     // A change of digit script is a group boundary (D56 a): `456٤١١١ ١١١١ …` holds the card `٤١١١ ١١١١ …`.
-    const groups: [number, number, string][] = [];
+    // Keep offsets packed. A long separated number can have 100K groups.
+    const starts: number[] = [], ends: number[] = [], groups: string[] = [];
+    let index = -1;
     for (const g of m[0].matchAll(new RegExp(esc + String.raw`|\p{Nd}+`, 'gu'))) {
       if (!/^\p{Nd}/u.test(g[0])) continue;
       let zero = -1, at = m.index! + g.index!;
@@ -81,20 +83,22 @@ export function cardSpans(text: string): [number, number][] {
           while (ND.test(String.fromCodePoint(start - 1))) start--;
           d = (cp - start) % 10;
         }
-        if (cp - d !== zero) groups.push([at, at, '']);
+        if (cp - d !== zero) {
+          starts[++index] = at;
+          groups[index] = '';
+        }
         zero = cp - d;
-        const current = groups[groups.length - 1]!;
-        current[1] = at += digit.length;
-        current[2] += d;
+        ends[index] = at += digit.length;
+        groups[index] = groups[index]! + d;
       }
     }
     for (let i = 0; i < groups.length; i++) {
       let digits = '';
       for (let j = i; j < groups.length; j++) {
-        digits += groups[j]![2];
+        digits += groups[j]!;
         if (digits.length > 19) break;
         if (digits.length >= 13 && luhn(digits)) {
-          spans.push([groups[i]![0], groups[j]![1]]);
+          spans.push([starts[i]!, ends[j]!]);
           i = j;
           break;
         }
