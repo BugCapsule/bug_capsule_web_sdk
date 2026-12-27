@@ -56,8 +56,8 @@ bugcapsule regress ─► runs in CI from now on
 ## Install
 
 ```bash
-npm install @bugcapsule/web@0.5.0 @bugcapsule/react@0.5.0     # @bugcapsule/react only for React apps
-npm install -D @bugcapsule/web-replay@0.5.0             # only where you run `bugcapsule run` / `verify`
+npm install @bugcapsule/web@0.6.0 @bugcapsule/react@0.6.0     # @bugcapsule/react only for React apps
+npm install -D @bugcapsule/web-replay@0.6.0             # only where you run `bugcapsule run` / `verify`
 npm install -D @bugcapsule/cli@0.4.1                    # only for source-map upload in CI
 ```
 
@@ -521,7 +521,7 @@ total) to try the whole capture → replay → verify loop.
 | Quickstart (30 minutes, capture to verified fix) | [docs.bugcapsule.com/quickstart](https://docs.bugcapsule.com/quickstart.html) |
 | CLI reference | [docs.bugcapsule.com/cli](https://docs.bugcapsule.com/cli.html) |
 | Monitoring options | [docs/monitoring.md](docs/monitoring.md) |
-| Experience Analytics (unreleased, opt-in) | [docs/experience-analytics.md](docs/experience-analytics.md) |
+| Experience Analytics (opt-in) | [docs/experience-analytics.md](docs/experience-analytics.md) |
 | How capture, replay and uploads work | [docs/how-it-works.md](docs/how-it-works.md) |
 | Troubleshooting | [docs.bugcapsule.com/troubleshooting](https://docs.bugcapsule.com/troubleshooting.html) |
 | Working on this repository | [docs/development.md](docs/development.md) |

@@ -99,13 +99,17 @@ export function cardSpans(text: string): [number, number][] {
 /** Splits a digit run where the digit script changes (the zero's code point differs): [offset, run][]. */
 function scriptRuns(run: string): [number, string][] {
   const out: [number, string][] = [];
-  let zero = -1;
-  for (let i = 0; i < run.length; i++) {
-    const z = run.charCodeAt(i) - Number(asciiDigits(run[i]!));
-    if (z !== zero) out.push([i, '']);
-    zero = z;
-    out[out.length - 1]![1] += run[i];
+  let zero = -1, start = 0, offset = 0;
+  for (const digit of run) {
+    const z = digit.codePointAt(0)! - Number(asciiDigits(digit));
+    if (z !== zero) {
+      if (offset > start) out.push([start, run.slice(start, offset)]);
+      start = offset;
+      zero = z;
+    }
+    offset += digit.length;
   }
+  if (offset > start) out.push([start, run.slice(start)]);
   return out;
 }
 
@@ -631,7 +635,7 @@ const phoneSpans = (text: string): [number, number][] =>
 
 /** Password-like (D45): one token of 8+ characters with a letter, a digit and a symbol (not `- _ . ~ / :`). */
 export const isPasswordLikeToken = (token: string): boolean =>
-  [...token].length >= 8 && /\p{L}/u.test(token) && /\p{N}/u.test(token) && /[^\p{L}\p{N}\-_.~/:]/u.test(token);
+  (token.length >= 15 || [...token].length >= 8) && /\p{L}/u.test(token) && /\p{N}/u.test(token) && /[^\p{L}\p{N}\-_.~/:]/u.test(token);
 
 /** One whitespace-free token that is a secret by itself; a spelled password only when decorated (`Pa55word`). */
 export const isSecretToken = (token: string): boolean =>

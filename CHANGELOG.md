@@ -1,4 +1,6 @@
-## 0.5.1-preview.1
+## 0.6.0
+
+- Redact card numbers written with supplementary Unicode digits and preserve adjacent text across mixed digit scripts.
 
 - Add opt-in Experience Analytics, consent controls, session recording, custom events and interaction signals. See docs/experience-analytics.md for limits.
 

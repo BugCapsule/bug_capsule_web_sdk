@@ -1,4 +1,4 @@
-# Experience Analytics (web) · unreleased
+# Experience Analytics (web) · 0.6.0
 
 Opt-in session analytics and masked session recording for `@bugcapsule/web`.
 It ships as two separate entry points so the core SDK does not grow for apps
