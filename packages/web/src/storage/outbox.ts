@@ -1,4 +1,5 @@
 import type { OutboxLimits, UploadResult } from '../types.js';
+import { idPrefix } from './idb.js';
 import type { SdkStorage, StoreName, StoredCapsule } from './idb.js';
 
 export const DEFAULT_OUTBOX_LIMITS: Required<OutboxLimits> = Object.freeze({
@@ -102,7 +103,7 @@ export class UploadOutbox {
     const enqueuedAt = this.now();
     const tie = this.kind === ENVELOPE_STORE ? String(this.envelopeSequence++).padStart(12, '0') + '_' : '';
     const record: StoredCapsule = {
-      id: `${String(enqueuedAt).padStart(15, '0')}_${tie}${capsuleId}`,
+      id: `${idPrefix(enqueuedAt)}_${tie}${capsuleId}`,
       capsuleId,
       enqueuedAt,
       size: bytes.length,

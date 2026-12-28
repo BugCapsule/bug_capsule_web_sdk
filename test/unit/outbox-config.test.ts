@@ -1,13 +1,24 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { MemoryStorage } from '../../packages/web/src/storage/idb.js';
-import { UploadOutbox, saveCapture, MAX_SAVED_CAPTURES, SAVED_CAPTURE_MAX_AGE_MS, expireSavedCaptures, liveCaptures, purgeCollected } from '../../packages/web/src/storage/outbox.js';
+import { ENVELOPE_STORE, UploadOutbox, saveCapture, MAX_SAVED_CAPTURES, SAVED_CAPTURE_MAX_AGE_MS, expireSavedCaptures, liveCaptures, purgeCollected } from '../../packages/web/src/storage/outbox.js';
 import { RemoteConfigController, configScope, parseRemoteConfig, type ConfigFetchResult } from '../../packages/web/src/remote-config.js';
 import type { UploadResult } from '../../packages/web/src/types.js';
 
 const gz = (n = 10) => new Uint8Array([0x1f, 0x8b, ...new Array(n).fill(7)]);
 
 describe('UploadOutbox', () => {
+  it('keeps fractional session times in order across a whole millisecond', async () => {
+    let t = 1_700_000_000_000.125;
+    const outbox = new UploadOutbox(new MemoryStorage(), {}, 'l', () => t, Math.random, ENVELOPE_STORE);
+    await outbox.enqueue('start', gz());
+    t += 0.375;
+    await outbox.enqueue('error', gz());
+    t += 0.5;
+    await outbox.enqueue('exit', gz());
+    assert.deepEqual((await outbox.entries()).map((e) => e.capsuleId), ['start', 'error', 'exit']);
+  });
+
   it('defaults: 10 capsules, 10 MiB, 7 days; oldest evicted first', async () => {
     let t = 1_000;
     const outbox = new UploadOutbox(new MemoryStorage(), {}, 'l', () => t++);
