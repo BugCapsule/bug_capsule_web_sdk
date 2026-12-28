@@ -19,7 +19,7 @@ const sdkBundle = () =>
   (bundle ??= buildSync({ entryPoints: [path.join(here, 'experience-entry.ts')], bundle: true, write: false, format: 'iife', target: 'es2022' }).outputFiles[0]!.text);
 
 const PAGE = `<!doctype html><html lang="en"><head><title>Checkout ${CANARY}</title>
-<style>.x{background:url(https://cdn.example/bg.png?token=${CANARY})} .pay::after{content:"${CANARY}"} body{margin:0} button{width:120px;height:40px;display:block;margin:8px}</style>
+<style>.x{background:url(https://cdn.example/bg.png?token=${CANARY})} .pay{overflow:hidden} .pay::after{content:"${CANARY}"} body{margin:0} button{width:120px;height:40px;display:block;margin:8px}</style>
 </head><body><main>
 <h1>Pay now</h1>
 <p id="secret-text">Hello ${CANARY} customer</p>

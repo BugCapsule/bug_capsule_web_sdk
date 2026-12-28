@@ -713,11 +713,15 @@ describe('experience: v9 (D62) privacy and cost gates', () => {
       css: (s) => sanitizeCss(s),
     };
     assert.notEqual(scrubFreeText('a'.repeat(5000), R, 1e5, 200_000), '[REDACTED]');
+    // Linux can account thread CPU in 1 ms ticks. Amortize each reading
+    // over a batch so the minimum of several short samples is not rounded
+    // down by a full tick. Keep all ratios and per-call limits unchanged.
+    const batch = process.platform === 'linux' ? 5 : 1;
     const cpuMs = (f: () => unknown): number => {
       const u0 = process.threadCpuUsage();
-      f();
+      for (let i = 0; i < batch; i++) f();
       const u = process.threadCpuUsage(u0);
-      return (u.user + u.system) / 1000;
+      return (u.user + u.system) / (1000 * batch);
     };
     const cpuBest = (f: () => unknown, n = 3): number => Math.min(...Array.from({ length: n }, () => cpuMs(f)));
     const REF = `zz ${rep('\u0436 ', 100_000)}`;
