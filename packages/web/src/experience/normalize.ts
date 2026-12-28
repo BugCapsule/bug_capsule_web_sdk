@@ -746,8 +746,8 @@ function scrubOnce(text: string, redactor: Scrub): [string, string] {
   out = redactor.scrubText(serverText(out), true);
   // Avoid a per-code-unit scan when a required part of the rule is absent.
   if (out.includes('@')) out = replaceByRun(out, ...EXTRA_TEXT_RULES[0]!);
-  // Initials of secret, pass*, token, api* and privatekey in the second rule.
-  if (/[spta]/i.test(out)) out = replaceByRun(out, ...EXTRA_TEXT_RULES[1]!);
+  // Every key in the second rule contains e (secret, token, *key) or s (pass*).
+  if (/[se]/i.test(out)) out = replaceByRun(out, ...EXTRA_TEXT_RULES[1]!);
   out = out.replace(/\b(otp|pin|cvv|cvc|code|passcode)((?:\s+(?:is|was|are))?\s*(?:[:=#]\s*)?)\d{3,8}\b/gi, `$1$2${REDACTED}`);
   // Each part of a token between markers is judged on its own; the quote closing a quoted marker stays. Tokens end at
   // whitespace and at `/` (D56 c: `…/otp-482913` is judged as `otp-482913`).
