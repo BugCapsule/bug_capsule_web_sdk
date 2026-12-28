@@ -297,7 +297,8 @@ export const squeeze = (t: string): Sq | null => {
   }
   // Each U+00AD run: one U+00AD when it shrinks; else, over 66 units and at a segment's start or end (rules i, ii and
   // iv: a segment of U+00AD only, a leading run, a trailing run), its last 66.
-  for (const m of t.matchAll(/(?<=([\p{L}\p{N}])?)\u00ad{2,}(?=([\p{L}\p{N}])?)/gu)) {
+  // The lookbehind tests Unicode categories at every position even without a run.
+  if (t.includes(SHY + SHY)) for (const m of t.matchAll(/(?<=([\p{L}\p{N}])?)\u00ad{2,}(?=([\p{L}\p{N}])?)/gu)) {
     const s = m.index!;
     const e = s + m[0].length;
     if (shrinks(t, s, e)) d.push([s + 1, e]);
